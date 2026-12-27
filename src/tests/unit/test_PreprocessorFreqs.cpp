@@ -35,6 +35,12 @@ void releaseNav(GObs& obs)
 }
 }  // namespace
 
+BOOST_AUTO_TEST_CASE(new_observation_has_no_stec_code_combination)
+{
+    GObs obs;
+    BOOST_CHECK_EQUAL(obs.stecCodeCombo, 0);
+}
+
 BOOST_AUTO_TEST_CASE(obs_freqs_keeps_first_three_usable_priority_frequencies)
 {
     acsConfig.code_priorities.clear();

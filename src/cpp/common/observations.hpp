@@ -108,7 +108,7 @@ struct IonoObs
     int    stecType = 0;
     double stecVal;
     double stecVar;
-    int    stecCodeCombo;
+    int    stecCodeCombo = 0;  ///< Zero until a geometry-free code pair is assigned.
 
     SatSys ionoSat;  // todo? remove when possible
 
