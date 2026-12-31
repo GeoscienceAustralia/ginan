@@ -30,6 +30,7 @@
 #include "common/gTime.hpp"
 #include "common/navigation.hpp"
 #include "common/receiver.hpp"
+#include "common/rinexClkStd.hpp"
 #include "common/rinexNavWrite.hpp"
 #include "common/trace.hpp"
 
@@ -2216,7 +2217,8 @@ int readRnxClk(std::istream& inputStream, double ver, Navigation& nav)
         std.offset += 5;
     }
 
-    GTime time0;
+    map<string, map<GTime, Pclk>::iterator> lastStd;
+    GTime                                   time0;
     while (std::getline(inputStream, line))
     {
         stripCarriageReturn(line);
@@ -2250,7 +2252,7 @@ int readRnxClk(std::istream& inputStream, double ver, Navigation& nav)
         preciseClock.clkStd   = str2num(buff, std.offset, std.length);
         preciseClock.clkIndex = index;
 
-        nav.pclkMap[idString][time] = preciseClock;
+        auto current = nav.pclkMap[idString].insert_or_assign(time, preciseClock).first;
 
         // Use minimum delta time between epochs as the data interval
         double dt = (time - time0).to_double();
@@ -2260,6 +2262,17 @@ int readRnxClk(std::istream& inputStream, double ver, Navigation& nav)
         }
 
         time0 = time;
+
+        // A supplied zero is a boundary too. Only fill omitted deviations.
+        if (line.find_first_not_of(' ', std.offset) != string::npos)
+        {
+            auto [prev, first] = lastStd.try_emplace(idString, current);
+            if (!first)
+            {
+                interpolateRinexClockStd(prev->second, current, nav.pclkInterval);
+                prev->second = current;
+            }
+        }
     }
 
     return nav.pclkMap.size() > 0;
