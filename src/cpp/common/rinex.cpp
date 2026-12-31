@@ -617,8 +617,10 @@ int readRnxH(
 )
 {
     string line;
-    int    i     = 0;
-    int    block = 0;
+    int    i             = 0;
+    int    block         = 0;
+    int    headerLine    = 0;
+    bool   skipDuplicate = false;
 
     // 	BOOST_LOG_TRIVIAL(debug) << __FUNCTION__;
 
@@ -635,14 +637,31 @@ int readRnxH(
     {
         stripCarriageReturn(line);
 
-        char* buff  = &line[0];
-        char* label = buff + 60;
-
+        ++headerLine;
         if (line.length() <= 60)
         {
             continue;
         }
-        else if (strstr(label, "RINEX VERSION / TYPE"))
+
+        char* buff  = &line[0];
+        char* label = buff + 60;
+
+        // Some merged NAV files append a second version record directly to END OF HEADER.
+        // Reading its fields from the start of this line would erase the file type.
+        if (type == 'N' && strstr(label, "END OF HEADER") == label)
+        {
+            if (strstr(label, "RINEX VERSION / TYPE") == nullptr)
+                return 1;
+
+            BOOST_LOG_TRIVIAL(warning) << "Duplicate RINEX NAV header at line " << headerLine
+                                       << ", keeping the first header";
+            skipDuplicate = true;
+            continue;
+        }
+        if (skipDuplicate)
+            continue;
+
+        if (strstr(label, "RINEX VERSION / TYPE"))
         {
             ver = str2num(buff, 0, 9);
 
@@ -2303,8 +2322,10 @@ int readRnx(
             return readRnxClk(inputStream, ver, nav);
     }
 
-    BOOST_LOG_TRIVIAL(debug) << "unsupported rinex type ver=" << ver << " type=" << type;
-
+    // RinexParser retries a zero result while the stream is good. An unsupported
+    // file type cannot consume any body records, so retrying would never advance.
+    BOOST_LOG_TRIVIAL(warning) << "Unsupported RINEX type '" << type << "' for version " << ver;
+    inputStream.setstate(std::ios::failbit);
     return 0;
 }
 
